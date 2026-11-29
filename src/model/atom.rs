@@ -27,9 +27,7 @@ impl HydrogenAtom {
   }
 
   pub(crate) fn gen_mesh(&self,dev: &Device)-> Mesh {
-    let mut rng=rand::rng();
-
-    HydrogenCloud::sample(self.state,36000,0.025 * self.state.principal().get() as f32,&mut rng)
+    HydrogenCloud::sample(self.state,36000,0.025 * self.state.principal().get() as f32,)
     .gen_mesh(dev)
   }
 }

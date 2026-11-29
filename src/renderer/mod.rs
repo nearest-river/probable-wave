@@ -105,11 +105,17 @@ static SHADER_SOURCE: &str=include_str!("../shaders/shader.wgsl");
 
 impl Renderer {
   pub async fn new(window: Arc<Window>,clear_color: Color)-> Self {
-    let inner_size=window.inner_size();
+    #[cfg(target_arch="wasm32")]
+    let instance=wgpu::util::new_instance_with_webgpu_detection(
+      InstanceDescriptor::new_without_display_handle()
+    ).await;
+
+    #[cfg(not(target_arch="wasm32"))]
     let instance=Instance::default();
 
     let surface=instance.create_surface(window.clone())
     .expect("failed to create surface");
+
 
     let adapter_descriptor=RequestAdapterOptionsBase {
       power_preference: PowerPreference::HighPerformance,
@@ -120,13 +126,21 @@ impl Renderer {
     .await
     .expect("no compatible GPU adapter");
 
-    let dev_descriptor=DeviceDescriptor {
+    let dev_descriptor = DeviceDescriptor {
       label: Some("device"),
+      required_features: Features::empty(),
+      required_limits: if cfg!(target_arch = "wasm32") {
+        Limits::downlevel_webgl2_defaults()
+      } else {
+        Limits::default()
+      },
       ..Default::default()
     };
-    let (dev,queue)=adapter.request_device(&dev_descriptor)
+
+    let (dev,queue)=adapter
+    .request_device(&dev_descriptor)
     .await
-    .expect("failed to request a device");
+    .unwrap_or_else(|e| panic!("request_device failed: {e:?}"));
 
     let camera=OrbitCamera::default();
     let camera_uniform=camera.uniform();
@@ -193,9 +207,21 @@ impl Renderer {
     });
 
 
-    let surface_config=surface.get_default_config(&adapter, inner_size.width, inner_size.height)
-    .expect("surface is incompatible with adapter");
+    let size=window.inner_size();
+
+    let surface_config=surface.get_default_config(
+      &adapter,
+      size.width.max(1),
+      size.height.max(1),
+    ).expect("surface is incompatible with adapter");
+
+    let error_scope=dev.push_error_scope(wgpu::ErrorFilter::Validation);
+
     surface.configure(&dev,&surface_config);
+
+    if let Some(error)=error_scope.pop().await {
+      panic!("surface.configure failed: {error:?}");
+    }
 
     let (_depth_texture, depth_view)=Self::create_depth_target(&dev,surface_config.width,surface_config.height);
 

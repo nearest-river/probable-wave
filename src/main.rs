@@ -1,11 +1,9 @@
 
-
 use probable_wave::prelude::*;
 
 
 fn main()-> anyhow::Result<()> {
-  env_logger::init();
-
+  init();
 
   let initial_state=QuantumState::new(4,3,1,SpinProjection::Up)?;
   let atom=HydrogenAtom::new(initial_state);
@@ -14,6 +12,7 @@ fn main()-> anyhow::Result<()> {
 
   scene.with_atom(atom);
 
+  log::info!("xd");
 
   Engine::new()
   .with_scene(scene)
@@ -24,14 +23,20 @@ fn main()-> anyhow::Result<()> {
 }
 
 
+#[cfg(not(target_arch="wasm32"))]
+fn init() {
+  env_logger::builder()
+  .filter_level(log::LevelFilter::Info)
+  .init();
+}
 
+#[cfg(target_arch="wasm32")]
+fn init() {
+  use wasm_bindgen::UnwrapThrowExt;
 
-
-
-
-
-
-
+  console_log::init_with_level(log::Level::Debug)
+  .unwrap_throw();
+}
 
 
 

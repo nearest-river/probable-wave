@@ -98,7 +98,7 @@ impl QuantumState {
     self.n.get()==1 && self.l==0 && self.m==0
   }
 
-  pub fn density(self,position: Vec3)-> f64 {
+  pub fn density(self,position: Vec3A)-> f64 {
     let r=position.length() as f64;
     let cosine=if r==0.0 {
       1.0

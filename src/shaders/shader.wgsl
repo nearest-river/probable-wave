@@ -64,7 +64,7 @@ fn fs_main(in: VertexOut)-> @location(0) vec4<f32> {
 
   let intensity=max(animation.intensity, 0.001);
 
-  let rgb = pow(
+  let rgb=pow(
     max(in.color.rgb, vec3<f32>(0.0)),
     vec3<f32>(1.0 / intensity)
   );

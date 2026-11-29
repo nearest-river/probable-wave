@@ -95,6 +95,11 @@ impl Color {
   }
 
   #[inline(always)]
+  pub fn from_vec3a(v: Vec3A)-> Self {
+    Self::from_vec4(v.extend(1.0))
+  }
+
+#[inline(always)]
   pub const fn as_vec4(self)-> Vec4 {
     let Self { r, g, b, a }=self;
     vec4(r,g,b,a)
