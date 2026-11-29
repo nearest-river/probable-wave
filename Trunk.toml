@@ -1,2 +1,8 @@
+
 [tools]
 wasm_opt = "version_131"
+
+[build]
+public_url = "/probable-wave/"
+
+
