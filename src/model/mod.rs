@@ -1,6 +1,7 @@
 
 mod atom;
 
+use glam::prelude::*;
 #[cfg(target_arch="wasm32")]
 use web_time::Instant;
 #[cfg(not(target_arch="wasm32"))]
@@ -40,7 +41,7 @@ impl Scene {
     self.atom=Some(atom);
   }
 
-  pub(crate) fn render(&mut self,renderer: &mut Renderer,clip: [f32; 3],intensity: f32,egui_renderer: &mut egui_wgpu::Renderer,paint_jobs: &[egui::ClippedPrimitive],textures_delta: &egui::TexturesDelta) {
+  pub(crate) fn render(&mut self,renderer: &mut Renderer,clip: Vec3A,pixels_per_point: f32,egui_renderer: &mut egui_wgpu::Renderer,paint_jobs: &[egui::ClippedPrimitive],textures_delta: &egui::TexturesDelta) {
     let now=Instant::now();
     let _dt=self.time
     .replace(now)
@@ -68,7 +69,7 @@ impl Scene {
       mesh,
       time,
       clip,
-      intensity,
+      pixels_per_point,
       egui_renderer,
       paint_jobs,
       textures_delta

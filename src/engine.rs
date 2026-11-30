@@ -65,13 +65,19 @@ impl Engine {
 
   #[inline(always)]
   pub fn with_inner_size(mut self,inner_size: PhysicalSize<u32>)-> Self {
-    self.state.inner_size=inner_size;
+    self.state.inner_size=Some(inner_size);
     self
   }
 
   #[inline(always)]
   pub fn with_scene(mut self,scene: Scene)-> Self {
     self.state.scene=scene;
+    self
+  }
+
+  #[inline(always)]
+  pub fn with_background_color(mut self,color: impl IntoColor)-> Self {
+    self.state.background_color=color.into_color();
     self
   }
 
@@ -97,16 +103,22 @@ impl Engine {
 struct State {
   title: String,
   clear_color: Color,
-  inner_size: PhysicalSize<u32>,
+  background_color: Color,
+  inner_size: Option<PhysicalSize<u32>>,
+
   renderer: Option<Renderer>,
   window: Option<Arc<Window>>,
-  scene: Scene,
-  dragging: bool,
+
+  #[cfg(target_arch="wasm32")]
+  resize_listener: Option<wasm_bindgen::closure::Closure<dyn FnMut()>>,
+
   egui_ctx: egui::Context,
   egui_state: Option<egui_winit::State>,
   egui_renderer: Option<egui_wgpu::Renderer>,
-  clip: Vec3,
-  intensity: f32,
+
+  scene: Scene,
+  dragging: bool,
+  clip: Vec3A,
   n: u32,
   l: u32,
   m: i32,
@@ -186,35 +198,102 @@ impl ApplicationHandler<()> for State {
       return;
     }
 
-    let attributes=Window::default_attributes()
-    .with_title(mem::take(&mut self.title))
-    .with_inner_size(self.inner_size);
+    let mut attributes=Window::default_attributes()
+    .with_title(mem::take(&mut self.title));
 
-    #[cfg(target_arch="wasm32")]
-    let attributes={
-      use winit::platform::web::WindowAttributesExtWebSys;
-      attributes.with_append(true)
-    };
+    #[cfg(not(target_arch="wasm32"))]
+    {
+      let size=self.inner_size.or_else(|| {
+        event_loop.primary_monitor().map(|monitor| {
+          let size = monitor.size();
 
-    let window=Arc::new(
-      event_loop
-      .create_window(attributes)
-      .expect("failed to create window"),
-    );
-    self.window=Some(window.clone());
+          PhysicalSize::new(
+            size.width * 4 / 5,
+            size.height * 4 / 5,
+          )
+        })
+      });
+
+      if let Some(size)=size {
+        attributes=attributes.with_inner_size(size);
+      }
+    }
 
     #[cfg(target_arch="wasm32")]
     {
-      let proxy=self
-      .proxy
+      use winit::dpi::LogicalSize;
+      use winit::platform::web::WindowAttributesExtWebSys;
+
+      let browser=web_sys::window()
+      .expect("browser window unavailable");
+
+      if let Some(size)=self.inner_size {
+        attributes=attributes.with_inner_size(size);
+      } else {
+        let width=browser.inner_width().unwrap().as_f64().unwrap();
+        let height=browser.inner_height().unwrap().as_f64().unwrap();
+
+        attributes=attributes.with_inner_size(LogicalSize::new(width, height));
+      }
+
+      attributes = attributes.with_append(true);
+    }
+
+    let window=Arc::new(
+      event_loop.create_window(attributes)
+      .expect("failed to create window")
+    );
+
+    self.window=Some(window.clone());
+
+    #[cfg(target_arch = "wasm32")]
+    if self.inner_size.is_none() {
+      use winit::dpi::LogicalSize;
+      use wasm_bindgen::{
+        JsCast,
+        closure::Closure,
+      };
+
+      let browser=web_sys::window().unwrap();
+      let browser_for_callback=browser.clone();
+      let app_window=window.clone();
+
+      let resize=Closure::<dyn FnMut()>::new(move || {
+        let width=browser_for_callback
+        .inner_width()
+        .unwrap()
+        .as_f64()
+        .unwrap();
+
+        let height=browser_for_callback
+        .inner_height()
+        .unwrap()
+        .as_f64()
+        .unwrap();
+
+        let _=app_window.request_inner_size(LogicalSize::new(width, height));
+      });
+
+      browser
+      .add_event_listener_with_callback("resize",resize.as_ref().unchecked_ref())
+      .unwrap();
+
+      self.resize_listener=Some(resize);
+    }
+
+
+    #[cfg(target_arch="wasm32")]
+    {
+      let proxy=self.proxy
       .as_ref()
       .expect("event-loop proxy must be initialized")
       .clone();
       let renderer_slot=self.renderer_slot.clone();
       let clear_color=self.clear_color;
+      let background_color=self.background_color;
 
       wasm_bindgen_futures::spawn_local(async move {
-        let renderer=Renderer::new(window,clear_color).await;
+        let renderer=Renderer::new(window,clear_color,background_color).await;
         *renderer_slot.borrow_mut()=Some(renderer);
         let _=proxy.send_event(());
       });
@@ -222,7 +301,7 @@ impl ApplicationHandler<()> for State {
 
     #[cfg(not(target_arch="wasm32"))]
     {
-      let renderer=pollster::block_on(Renderer::new(window,self.clear_color));
+      let renderer=pollster::block_on(Renderer::new(window,self.clear_color,self.background_color));
       self.initialize_renderer(renderer);
     }
   }
@@ -266,6 +345,11 @@ impl ApplicationHandler<()> for State {
           return;
         };
 
+        let logical_width=window.inner_size().width as f32 / window.scale_factor() as f32;
+        let zoom=(logical_width / 1280.0).sqrt().clamp(0.55, 1.0);
+        self.egui_ctx.set_zoom_factor(zoom);
+
+
         let raw_input=egui_state.take_egui_input(&window);
         let ctx=self.egui_ctx.clone();
         let mut quantum_state_changed=false;
@@ -300,8 +384,8 @@ impl ApplicationHandler<()> for State {
 
         self.scene.render(
           renderer,
-          self.clip.to_array(),
-          self.intensity,
+          self.clip,
+          pixels_per_point,
           egui_renderer,
           &paint_jobs,
           &textures_delta,
@@ -357,15 +441,17 @@ impl Default for State {
       window: None,
       renderer: None,
       dragging: false,
+      inner_size: None,
       scene: Scene::new(),
       title: "brush window".to_owned(),
       clear_color: Color::default(),
-      inner_size: PhysicalSize::new(1280,720),
+      background_color: Color::default(),
+      #[cfg(target_arch="wasm32")]
+      resize_listener: None,
       egui_ctx: egui::Context::default(),
       egui_state: None,
       egui_renderer: None,
-      clip: Vec3::ONE,
-      intensity: 1.0,
+      clip: Vec3A::ONE,
       n: 4,
       l: 3,
       m: 1,

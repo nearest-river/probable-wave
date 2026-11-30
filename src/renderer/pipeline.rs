@@ -6,6 +6,7 @@ use std::borrow::Cow;
 
 #[derive(Debug)]
 pub struct PipelineBuilder<'a> {
+  cull_mode: Option<Face>,
   shader_source: Option<&'a str>,
   vertex_entry: Option<&'a str>,
   fragment_entry: Option<&'a str>,
@@ -25,6 +26,7 @@ impl<'a> PipelineBuilder<'a> {
       depth_stencil: None,
       shader_source: None,
       fragment_entry: None,
+      cull_mode: Some(Face::Back),
       bind_group_layouts: Vec::new(),
       px_fmt: TextureFormat::Rgba8Unorm,
       vertex_buffer_layouts: Vec::new(),
@@ -94,6 +96,18 @@ impl<'a> PipelineBuilder<'a> {
     self
   }
 
+  #[inline(always)]
+  pub const fn with_cull_mode(&mut self,cull_mode: Face)-> &mut Self {
+    self.cull_mode=Some(cull_mode);
+    self
+  }
+
+  #[inline(always)]
+  pub const fn with_no_cull(&mut self)-> &mut Self {
+    self.cull_mode=None;
+    self
+  }
+
   pub fn build(&self,dev: &Device)-> RenderPipeline {
     let shader_source=self.shader_source.expect("no shader source provided");
 
@@ -143,7 +157,7 @@ impl<'a> PipelineBuilder<'a> {
         topology: PrimitiveTopology::TriangleList,
         strip_index_format: None,
         front_face: FrontFace::Ccw,
-        cull_mode: Some(Face::Back),
+        cull_mode: self.cull_mode,
         polygon_mode: PolygonMode::Fill,
         unclipped_depth: false,
         conservative: false,

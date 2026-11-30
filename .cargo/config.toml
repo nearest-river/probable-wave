@@ -3,4 +3,6 @@
 rr = "run --release"
 br = "build --release"
 
+[build]
+# target = "wasm32-unknown-unknown"
 

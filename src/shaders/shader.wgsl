@@ -6,11 +6,10 @@ struct Camera {
 };
 
 struct Animation {
+  clip: vec4<f32>,
+  _padding: vec2<f32>,
   time: f32,
   angular_velocity: f32,
-  intensity: f32,
-  _padding: f32,
-  clip: vec4<f32>,
 };
 
 @group(0) @binding(0)
@@ -62,12 +61,7 @@ fn vs_main(vertex: Vertex)-> VertexOut {
 fn fs_main(in: VertexOut)-> @location(0) vec4<f32> {
   let p=in.clipping_position;
 
-  let intensity=max(animation.intensity, 0.001);
-
-  let rgb=pow(
-    max(in.color.rgb, vec3<f32>(0.0)),
-    vec3<f32>(1.0 / intensity)
-  );
+  let rgb=max(in.color.rgb, vec3<f32>(0.0));
 
   return vec4<f32>(rgb, in.color.a);
 }

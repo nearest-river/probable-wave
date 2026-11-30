@@ -14,6 +14,7 @@ fn main()-> anyhow::Result<()> {
 
   Engine::new()
   .with_scene(scene)
+  .with_background_color(Rgb::from_u32(0x080808))
   .with_title("probable wave")
   .run();
 
